@@ -1,15 +1,12 @@
 import axios from "axios";
-// @ts-ignore
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import API_CONFIG from "../config/api";
 
-// Use the correct IP for local network access
-const API_URL = "http://192.168.1.6:5000/api";
-
-console.log('🔗 API Base URL:', API_URL);
+console.log('🔗 API Base URL:', API_CONFIG.BASE_URL);
 
 export const api = axios.create({
-  baseURL: API_URL,
-  timeout: 15000,
+  baseURL: API_CONFIG.BASE_URL,
+  timeout: API_CONFIG.TIMEOUT,
 });
 
 // Interceptor pour ajouter le token JWT à chaque requête

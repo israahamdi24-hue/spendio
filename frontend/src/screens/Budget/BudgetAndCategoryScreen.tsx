@@ -1,292 +1,207 @@
-import React, { useCallback, useState } from "react";
+// screens/BudgetCategoryScreen.tsx
+import { useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Modal,
+  TextInput,
   ActivityIndicator,
   Dimensions,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons";
 import { LineChart, PieChart } from "react-native-chart-kit";
 import { THEME } from "../../styles/theme";
-import { api } from "../../services/api";
+import { useBudgetCategory } from "../../hooks/useBudgetCategory";
+import { CategoryCard } from "../../components/Budgets/CategoryCard";
 
 const screenWidth = Dimensions.get("window").width;
 
-export default function BudgetAndCategoryScreen() {
-  const [activeTab, setActiveTab] = useState<"budgets" | "categories">("budgets");
-  const [budgets, setBudgets] = useState<any[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function BudgetCategoryScreen() {
+  const { budgets, categories, loading, fetchAll, addCategory } = useBudgetCategory();
+  const [activeTab, setActiveTab] = useState<"overview" | "categories">("overview");
 
-  // Charger budgets & catégories
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [budgetsRes, categoriesRes] = await Promise.all([
-        api.get("/budgets"),
-        api.get("/categories"),
-      ]);
-      setBudgets(budgetsRes.data || []);
-      setCategories(categoriesRes.data || []);
-    } catch (error) {
-      console.error("❌ Erreur API:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // modal state
+  const [modalVisible, setModalVisible] = useState(false);
+  const [catName, setCatName] = useState("");
+  const [catColor, setCatColor] = useState("#F9C0D3");
+  const [catBudget, setCatBudget] = useState<string>("");
 
-  useFocusEffect(
-    useCallback(() => {
-      fetchData();
-    }, [])
-  );
+  useFocusEffect(() => {
+    fetchAll();
+  });
 
-  /** ====== 🔹 Données graphiques ====== */
-  const pieData = categories.map((cat) => ({
-    name: cat.name,
-    amount: cat.total || 1,
-    color: cat.color || `#${Math.floor(Math.random() * 16777215).toString(16)}`,
+  // pie data from categories (use spent totals)
+  const pieData = categories.map((c: any) => ({
+    name: c.name,
+    amount: c.total || 0,
+    color: c.color || `#${Math.floor(Math.random()*16777215).toString(16)}`,
     legendFontColor: THEME.COLORS.grayDark,
     legendFontSize: 12,
   }));
 
+  // line for budgets
   const lineData = {
-    labels: budgets.map((b) => b.month || ""),
-    datasets: [
-      {
-        data: budgets.map((b) => b.spent || 0),
-        color: (opacity = 1) => `rgba(247, 140, 160, ${opacity})`,
-        strokeWidth: 3,
-      },
-    ],
+    labels: budgets.map((b: any) => b.month),
+    datasets: [{ data: budgets.map((b: any) => b.spent || 0), strokeWidth: 2 }],
   };
 
-  /** ====== 🔹 Rendu principal ====== */
+  const handleAddCategory = async () => {
+    if (!catName.trim()) return;
+    await addCategory({ name: catName.trim(), color: catColor, budget: catBudget ? Number(catBudget) : undefined });
+    setCatName("");
+    setCatColor("#F9C0D3");
+    setCatBudget("");
+    setModalVisible(false);
+  };
+
   return (
     <View style={styles.container}>
-      <View style={styles.tabContainer}>
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === "budgets" && styles.activeTab]}
-          onPress={() => setActiveTab("budgets")}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              activeTab === "budgets" && styles.activeTabText,
-            ]}
-          >
-            Budgets
-          </Text>
+      {/* Tabs */}
+      <View style={styles.tabRow}>
+        <TouchableOpacity style={[styles.tabBtn, activeTab === "overview" && styles.tabActive]} onPress={() => setActiveTab("overview")}>
+          <Text style={[styles.tabText, activeTab === "overview" && styles.tabTextActive]}>Vue</Text>
         </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.tabButton, activeTab === "categories" && styles.activeTab]}
-          onPress={() => setActiveTab("categories")}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              activeTab === "categories" && styles.activeTabText,
-            ]}
-          >
-            Catégories
-          </Text>
+        <TouchableOpacity style={[styles.tabBtn, activeTab === "categories" && styles.tabActive]} onPress={() => setActiveTab("categories")}>
+          <Text style={[styles.tabText, activeTab === "categories" && styles.tabTextActive]}>Catégories</Text>
         </TouchableOpacity>
       </View>
 
       {loading ? (
-        <ActivityIndicator color={THEME.COLORS.pinkMedium} size="large" style={{ marginTop: 50 }} />
+        <ActivityIndicator color={THEME.COLORS.pinkMedium} style={{ marginTop: 40 }} />
       ) : (
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* === 🧾 Onglet Budgets === */}
-          {activeTab === "budgets" ? (
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          {/* OVERVIEW */}
+          {activeTab === "overview" ? (
             <>
-              <Text style={styles.title}>Mes Budgets</Text>
+              <Text style={styles.headerTitle}>Budget Management</Text>
 
-              {/* 🔹 Graphique d’évolution */}
-              {budgets.length > 0 && (
-                <View style={styles.chartCard}>
-                  <Text style={styles.sectionTitle}>Évolution mensuelle 📈</Text>
-                  <LineChart
-                    data={lineData}
-                    width={screenWidth - 40}
-                    height={220}
-                    chartConfig={{
-                      backgroundGradientFrom: "#fff",
-                      backgroundGradientTo: "#fff",
-                      color: (opacity = 1) =>
-                        `rgba(247, 140, 160, ${opacity})`,
-                      labelColor: () => THEME.COLORS.grayDark,
-                    }}
-                    bezier
-                    style={{ borderRadius: 16 }}
-                  />
-                </View>
-              )}
-
-              {/* 🔹 Liste des budgets */}
-              {budgets.length === 0 ? (
-                <View style={styles.emptyState}>
-                  <Text style={styles.emptyText}>Aucun budget trouvé</Text>
-                </View>
-              ) : (
-                budgets.map((budget) => (
-                  <View key={budget.id} style={styles.budgetCard}>
-                    <View>
-                      <Text style={styles.budgetMonth}>{budget.month}</Text>
-                      <Text style={styles.budgetAmount}>
-                        {budget.spent} / {budget.limit} TND
-                      </Text>
-                    </View>
-                    <Text
-                      style={[
-                        styles.budgetPercent,
-                        {
-                          color:
-                            budget.spent > budget.limit
-                              ? "#E74C3C"
-                              : THEME.COLORS.pinkDark,
-                        },
-                      ]}
-                    >
-                      {Math.round((budget.spent / budget.limit) * 100)}%
-                    </Text>
-                  </View>
-                ))
-              )}
-            </>
-          ) : (
-            /* === 🏷️ Onglet Catégories === */
-            <>
-              <Text style={styles.title}>Catégories</Text>
-
-              {/* 🔹 Graphique circulaire */}
-              {categories.length > 0 && (
-                <View style={styles.chartCard}>
-                  <Text style={styles.sectionTitle}>Répartition des dépenses 🥧</Text>
+              {/* Doughnut / Pie */}
+              <View style={styles.chartCard}>
+                <Text style={styles.sectionTitle}>Répartition par catégorie</Text>
+                {pieData.length > 0 ? (
                   <PieChart
                     data={pieData}
                     width={screenWidth - 40}
                     height={200}
-                    accessor={"amount"}
-                    backgroundColor={"transparent"}
-                    chartConfig={{
-                      color: (opacity = 1) =>
-                        `rgba(247, 140, 160, ${opacity})`,
-                    }}
-                    paddingLeft={"15"}
+                    chartConfig={{ color: () => THEME.COLORS.pinkDark }}
+                    accessor="amount"
+                    backgroundColor="transparent"
+                    paddingLeft="15"
                     absolute
                   />
-                </View>
-              )}
+                ) : (
+                  <Text style={styles.emptyText}>Aucune dépense enregistrée</Text>
+                )}
+              </View>
 
-              {/* 🔹 Liste des catégories */}
-              {categories.length === 0 ? (
-                <View style={styles.emptyState}>
-                  <Text style={styles.emptyText}>Aucune catégorie trouvée</Text>
+              {/* budgets line */}
+              <View style={styles.chartCard}>
+                <Text style={styles.sectionTitle}>Évolution mensuelle</Text>
+                {budgets.length > 0 ? (
+                  <LineChart
+                    data={lineData}
+                    width={screenWidth - 40}
+                    height={200}
+                    chartConfig={{
+                      backgroundGradientFrom: "#fff",
+                      backgroundGradientTo: "#fff",
+                      color: (opacity = 1) => `rgba(247,140,160,${opacity})`,
+                      labelColor: () => THEME.COLORS.grayDark,
+                    }}
+                    bezier
+                    style={{ borderRadius: 12 }}
+                  />
+                ) : (
+                  <Text style={styles.emptyText}>Pas encore de budgets</Text>
+                )}
+              </View>
+
+              {/* Categories preview cards (2-column style) */}
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>Categories</Text>
+                  <TouchableOpacity onPress={() => setModalVisible(true)} style={styles.addBtn}><Text style={styles.addBtnText}>Add</Text></TouchableOpacity>
                 </View>
+
+                <View style={styles.grid}>
+                  {categories.map((c: any) => (
+                    <View key={c.id} style={{ width: "48%" }}>
+                      <CategoryCard name={c.name} color={c.color} spent={c.total || 0} limit={c.budget || 0} count={c.count || 0} />
+                    </View>
+                  ))}
+                </View>
+              </View>
+            </>
+          ) : (
+            /* CATEGORIES tab */
+            <>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Catégories</Text>
+                <TouchableOpacity style={styles.addBtn} onPress={() => setModalVisible(true)}><Text style={styles.addBtnText}>Ajouter catégorie</Text></TouchableOpacity>
+              </View>
+
+              {categories.length === 0 ? (
+                <Text style={styles.emptyText}>Aucune catégorie</Text>
               ) : (
-                categories.map((category) => (
-                  <TouchableOpacity
-                    key={category.id}
-                    style={[styles.categoryCard, { backgroundColor: category.color || "#FFF5F8" }]}
-                  >
-                    <Text style={styles.categoryName}>{category.name}</Text>
-                    <Text style={styles.categoryCount}>
-                      {category.count || 0} transaction(s)
-                    </Text>
-                  </TouchableOpacity>
-                ))
+                categories.map((c: any) => <CategoryCard key={c.id} name={c.name} color={c.color} spent={c.total || 0} limit={c.budget || 0} count={c.count || 0} />)
               )}
             </>
           )}
         </ScrollView>
       )}
+
+      {/* Modal add category */}
+      <Modal visible={modalVisible} transparent animationType="slide" onRequestClose={() => setModalVisible(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalTitle}>Ajouter une catégorie</Text>
+
+            <TextInput placeholder="Nom" value={catName} onChangeText={setCatName} style={styles.input} />
+            <TextInput placeholder="Couleur hex (ex: #F9C0D3)" value={catColor} onChangeText={setCatColor} style={styles.input} />
+            <TextInput placeholder="Budget pour cette catégorie (optionnel)" value={catBudget} onChangeText={setCatBudget} keyboardType="numeric" style={styles.input} />
+
+            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <TouchableOpacity style={styles.modalBtn} onPress={() => setModalVisible(false)}><Text>Annuler</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.modalBtn, { backgroundColor: THEME.COLORS.pinkMedium }]} onPress={handleAddCategory}><Text style={{ color: "#fff" }}>Enregistrer</Text></TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
     </View>
   );
 }
 
-/** ====== 💅 Styles ====== */
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: THEME.COLORS.white },
-  tabContainer: {
-    flexDirection: "row",
-    borderBottomWidth: 1,
-    borderBottomColor: "#f0f0f0",
-  },
-  tabButton: {
-    flex: 1,
-    alignItems: "center",
-    paddingVertical: 14,
-  },
-  activeTab: {
-    borderBottomWidth: 3,
-    borderBottomColor: THEME.COLORS.pinkDark,
-  },
-  tabText: {
-    fontSize: 15,
-    fontWeight: "500",
-    color: "#999",
-  },
-  activeTabText: {
-    color: THEME.COLORS.pinkDark,
-    fontWeight: "700",
-  },
-  scrollContent: { paddingHorizontal: 20, paddingBottom: 100 },
-  title: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: THEME.COLORS.pinkDark,
-    textAlign: "center",
-    marginVertical: 20,
-  },
-  chartCard: {
-    backgroundColor: "#fff",
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 20,
-    elevation: 3,
-  },
-  sectionTitle: {
-    textAlign: "center",
-    fontSize: 16,
-    fontWeight: "600",
-    color: THEME.COLORS.grayDark,
-    marginBottom: 10,
-  },
-  budgetCard: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: "#FFF5F8",
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 10,
-  },
-  budgetMonth: { fontSize: 16, fontWeight: "600", color: THEME.COLORS.grayDark },
-  budgetAmount: { fontSize: 14, color: "#777" },
-  budgetPercent: { fontSize: 16, fontWeight: "700" },
-  categoryCard: {
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 10,
-  },
-  categoryName: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: THEME.COLORS.pinkDark,
-  },
-  categoryCount: { fontSize: 13, color: "#777", marginTop: 4 },
-  emptyState: {
-    alignItems: "center",
-    marginTop: 80,
-  },
-  emptyText: { color: "#aaa", fontSize: 16 },
+  container: { flex: 1, backgroundColor: "#FFF9FB" },
+  tabRow: { flexDirection: "row", paddingTop: 10, backgroundColor: "#fff" },
+  tabBtn: { flex: 1, paddingVertical: 12, alignItems: "center" },
+  tabActive: { borderBottomWidth: 3, borderBottomColor: THEME.COLORS.pinkDark },
+  tabText: { color: "#999", fontWeight: "600" },
+  tabTextActive: { color: THEME.COLORS.pinkDark, fontWeight: "700" },
+
+  scroll: { padding: 16, paddingBottom: 100 },
+  headerTitle: { fontSize: 22, fontWeight: "800", color: THEME.COLORS.pinkDark, marginBottom: 12, textAlign: "center" },
+
+  chartCard: { backgroundColor: "#fff", borderRadius: 14, padding: 12, marginBottom: 12, elevation: 2 },
+  sectionTitle: { textAlign: "center", fontWeight: "700", color: THEME.COLORS.grayDark, marginBottom: 8 },
+
+  section: { marginTop: 10 },
+  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
+  addBtn: { backgroundColor: THEME.COLORS.pinkDark, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
+  addBtnText: { color: "#fff", fontWeight: "700" },
+
+  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
+
+  emptyText: { textAlign: "center", color: "#999", marginVertical: 30 },
+
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)", justifyContent: "center", padding: 20 },
+  modalBox: { backgroundColor: "#fff", borderRadius: 12, padding: 16 },
+  modalTitle: { fontSize: 16, fontWeight: "700", marginBottom: 12, color: THEME.COLORS.pinkDark },
+  input: { borderWidth: 1, borderColor: "#f0e7ea", borderRadius: 10, padding: 10, marginBottom: 10 },
+
+  modalBtn: { padding: 12, borderRadius: 8, alignItems: "center", minWidth: 120, backgroundColor: "#fff", borderWidth: 1, borderColor: "#eee" },
 });

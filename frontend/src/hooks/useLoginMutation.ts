@@ -2,24 +2,10 @@ import { useMutation } from '@tanstack/react-query';
 // @ts-ignore
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from '../services/api';
-
-interface LoginPayload {
-  email: string;
-  password: string;
-}
-
-interface LoginResponse {
-  message: string;
-  token: string;
-  user: {
-    id: number;
-    name: string;
-    role: string;
-  };
-}
+import { LoginPayload, AuthResponse } from '../types/api';
 
 export const useLoginMutation = () => {
-  return useMutation<LoginResponse, Error, LoginPayload>({
+  return useMutation<AuthResponse, Error, LoginPayload>({
     mutationFn: async (payload: LoginPayload) => {
       console.log('📝 Données de connexion envoyées:', { email: payload.email, password: '***' });
       try {
